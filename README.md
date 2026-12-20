@@ -316,10 +316,50 @@ would corrupt MCP framing.
 
 ## Publishing
 
-A pushed version tag runs `.github/workflows/publish.yml`, which verifies
-versions, runs checks, builds distributions, publishes to PyPI through GitHub
-OIDC, creates a GitHub release, and publishes `server.json` to the MCP
-Registry.
+Merging a PR runs CI. Pushing a `v*` tag starts the
+[Publish Release workflow](.github/workflows/publish.yml). The PyPI job uses
+[Trusted Publishing](https://docs.pypi.org/trusted-publishers/using-a-publisher/)
+through GitHub OIDC and requires approval in the `pypi` environment.
+
+### Prepare a release
+
+1. Choose an unused version on [PyPI](https://pypi.org/project/codex-agy-bridge/#history).
+   In a release PR, set `project.version` in `pyproject.toml` and both
+   `version` and `packages[0].version` in `server.json` to the same number
+   without the `v` prefix.
+2. Run `uv lock`, commit the updated `uv.lock` with those files, and run
+   the development checks above. Check the freshly built wheel and source
+   archive with `uvx twine check dist/*`.
+3. Merge the release PR after CI passes. From a clean checkout, fetch the
+   merged commit and confirm it is the one you intend to publish. The
+   commands below use `0.1.13` as an example.
+
+```bash
+git fetch origin main --tags
+git log -1 --oneline origin/main
+git show origin/main:pyproject.toml | grep '^version ='
+git show origin/main:server.json | grep '"version"'
+```
+
+### Publish and verify
+
+Once you have verified the commit and all three version values, push only
+the matching tag. This starts publication.
+
+```bash
+git tag -a v0.1.13 origin/main -m "Release v0.1.13"
+git push origin refs/tags/v0.1.13
+```
+
+Open [Publish Release](https://github.com/varadfromeast/codex-agy-bridge/actions/workflows/publish.yml)
+and select the run for the tag. After the build passes, choose **Review
+deployments**, select **pypi**, and approve the deployment. The GitHub
+release runs independently of the PyPI job. The MCP Registry job waits for
+both and checks that the package is visible on PyPI.
+
+Verify the wheel and source archive on PyPI, the GitHub release, and the
+`publish-mcp` job. If a later job fails after PyPI succeeds, rerun only
+the failed jobs. Use a new version for any corrected package.
 
 ## Compatibility
 

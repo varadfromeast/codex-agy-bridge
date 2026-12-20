@@ -106,3 +106,13 @@ def test_doctor_reports_auth_required_from_model_error(monkeypatch, tmp_path):
 
     assert result["cli"]["authentication"]["status"] == "auth_required"
     assert "sign-in flow" in result["cli"]["authentication"]["action"]
+
+
+def test_package_and_doctor_report_installed_version():
+    from importlib.metadata import version
+
+    import codex_agy_bridge
+
+    installed = version("codex-agy-bridge")
+    assert codex_agy_bridge.__version__ == installed
+    assert diagnostics.doctor(cli=FakeCli())["bridge"]["version"] == installed
