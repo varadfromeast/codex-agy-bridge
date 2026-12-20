@@ -234,3 +234,29 @@ def test_goal_start_target_returns_auth_required_payload(monkeypatch):
         target_name="alpha",
         prompt="work",
     ) == payload
+
+
+@pytest.mark.anyio
+async def test_mcp_tools_declare_review_annotations():
+    read_only = {
+        "agy_run_wait",
+        "agy_run_observe",
+        "agy_run_result",
+        "agy_review_result",
+        "agy_admin",
+    }
+    scoped = {
+        "agy_run_wait",
+        "agy_run_observe",
+        "agy_run_result",
+        "agy_review_result",
+        "agy_run_cancel",
+    }
+    tools = await server.mcp.list_tools()
+    assert len(tools) == 14
+    for tool in tools:
+        annotations = tool.annotations
+        assert annotations is not None
+        assert annotations.readOnlyHint is (tool.name in read_only)
+        assert annotations.destructiveHint is (tool.name not in read_only)
+        assert annotations.openWorldHint is (tool.name not in scoped)
