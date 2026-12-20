@@ -222,6 +222,23 @@ def _candidate_from_text(source: SourceName, text: str) -> PromptCandidate | Non
     text = _strip_terminal_controls(text)
     if not text:
         return None
+    # Trust is a persistent workspace decision. Surface it for inspection,
+    # without suggesting a keystroke or replaying an old menu from the log.
+    trust_prompt = "Do you trust the contents of this project?"
+    if source == "live_pane" and trust_prompt in text:
+        menu = text.rsplit(trust_prompt, 1)[1]
+        if (
+            "Yes, I trust this folder" in menu
+            and "No, exit" in menu
+            and re.search(r"enter Confirm[ \t]*(?:\n[ \t]*[^\n]*·[^\n]*)?\s*\Z", menu)
+        ):
+            return PromptCandidate(
+                source=source,
+                prompt=trust_prompt,
+                text_fingerprint=hashlib.sha256(text.encode()).hexdigest(),
+                reason="workspace_trust",
+                suggested_inputs=(),
+            )
     auth_matches: list[re.Match[str]] = []
     for regex in AUTH_REGEXES:
         auth_matches.extend(regex.finditer(text))

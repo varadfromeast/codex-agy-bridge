@@ -207,6 +207,10 @@ vision, see [docs/MCP_VISION.md](docs/MCP_VISION.md).
 | Tool | Purpose |
 | --- | --- |
 | `agy_run_start` | Start, continue, or open an interactive foreground run |
+| `agy_start_with_expected_file` | Require a new or updated nonempty workspace file |
+| `agy_review_commit`, `agy_review_branch`, `agy_review_files` | Start a scoped review and request a JSON report |
+| `agy_review_result` | Validate the report and summarize findings |
+| `agy_login` | Check authentication and optionally open a sign-in session |
 | `agy_run_wait` | Short-poll until selected runs emit sparse wake events |
 | `agy_run_observe` | Read full, status, transcript, or raw terminal views |
 | `agy_run_input` | Send input with optional event/transcript preconditions |
@@ -247,6 +251,12 @@ single run. Supported wait conditions are `any_attention`, `any_terminal`,
 `finish`, `complete`, `completed`, `result`, `all_finished`, `all_complete`, and
 `all_completed`.
 
+Each run owns one response turn. To continue, pass the completed run's
+`conversation_id` to a new `agy_run_start`. Interactive mode omits the task
+envelope. Use `agy_run_input` for a live session only. A workspace trust
+dialog requires a decision in the visible terminal. The bridge reports
+`workspace_trust` and never chooses trust automatically.
+
 Use `agy_goal` when the harness should split work into named targets with a
 shared objective and bounded parallelism.
 
@@ -258,7 +268,7 @@ shared objective and bounded parallelism.
 | `AGY_BRIDGE_STATE_DIR` | `~/.local/state/codex-agy-bridge` | Durable run and goal state |
 | `AGY_BRIDGE_AGY_ROOT` | `~/.gemini/antigravity-cli` | Antigravity conversations and trajectories |
 | `AGY_BRIDGE_MAX_PARALLEL` | `50` | Global concurrent-run limit |
-| `AGY_BRIDGE_COMPLETION_STABILITY_SECONDS` | `150` | Time a final marker must remain stable |
+| `AGY_BRIDGE_COMPLETION_IDLE_SECONDS` | `2` | Seconds to wait after an unmarked final answer. An explicit completion marker can finish immediately. |
 | `AGY_BRIDGE_MCP_WAIT_SLICE_SECONDS` | `120` | Max seconds a single `agy_run_wait` MCP call blocks before returning a snapshot so gateways do not time out |
 
 Run state survives MCP server restarts under

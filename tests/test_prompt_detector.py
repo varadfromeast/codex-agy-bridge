@@ -297,3 +297,20 @@ def test_auth_patterns_are_explicit_and_deduped():
         r"Sign in to Antigravity",
         r"Authenticate with Antigravity",
     ]
+
+
+def test_workspace_trust_menu_before_first_prompt(tmp_path, monkeypatch):
+    pane = (
+        "Do you trust the contents of this project?\n"
+        "Antigravity CLI requires permission to read, edit, and execute files here.\n"
+        "> Yes, I trust this folder\n  No, exit\n↑/↓ Navigate · enter Confirm\n"
+    )
+    monkeypatch.setattr(terminal, "capture_pane", lambda *a, **kw: pane)
+    detector = PromptDetector(tmp_path, tmux_session="test", stable_seconds=0)
+    detector.inspect()
+    event = detector.inspect()
+    assert event and event.kind == "needs_attention"
+    assert event.attention["reason"] == "workspace_trust"
+    assert event.attention["suggested_inputs"] == []
+    pane += "Starting Antigravity...\nWorking on request\n"
+    assert detector.inspect().kind == "attention_cleared"

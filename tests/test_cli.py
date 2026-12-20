@@ -375,3 +375,20 @@ def test_cli_rejects_unrecognized_plugin_list_lines(monkeypatch):
 
     with pytest.raises(RuntimeError, match="unrecognized plugin list output"):
         AntigravityCli(executable="agy").plugins()
+
+
+@pytest.mark.parametrize("empty", ["No imported plugins.", "No plugins installed."])
+def test_cli_accepts_empty_plugin_catalog(monkeypatch, empty):
+    monkeypatch.setattr(
+        "codex_agy_bridge.cli.subprocess.run",
+        lambda *args, **kwargs: completed(empty + "\n"),
+    )
+    assert AntigravityCli(executable="agy").plugins() == []
+
+
+def test_plugin_catalog_excludes_stderr(monkeypatch):
+    monkeypatch.setattr(
+        "codex_agy_bridge.cli.subprocess.run",
+        lambda *a, **kw: completed("No plugins installed.\n", "Updating...\n"),
+    )
+    assert AntigravityCli(executable="agy").plugins() == []

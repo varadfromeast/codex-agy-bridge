@@ -182,10 +182,11 @@ class GoalScheduler:
         for name, run_id in goal["targets"].items():
             try:
                 state = self.store.get_run(run_id)
+                snapshot = self.observation.snapshot(run_id, state=state)
+                metadata = self.observation.result_metadata(state)
             except (RunNotFoundError, OSError, ValueError) as error:
                 targets[name] = self._unavailable_target(run_id, error)
                 continue
-            snapshot = self.observation.snapshot(run_id, state=state)
             targets[name] = {
                 "run_id": run_id,
                 "status": state["status"],
@@ -202,7 +203,7 @@ class GoalScheduler:
                 "error": state.get("error"),
                 "session_label": state.get("session_label"),
                 "tmux_session": state.get("tmux_session"),
-                "result": self.observation.result_metadata(state),
+                "result": metadata,
             }
         return {**goal, "status": self._aggregate_status(targets), "targets": targets}
 

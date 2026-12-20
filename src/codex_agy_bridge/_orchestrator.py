@@ -1206,15 +1206,19 @@ class RunnerOrchestrator:
         Raises:
             ValueError: If the run is not foreground attachable.
         """
-        state = self.load_state(run_id)
-        return run_input_delivery.deliver(
-            state,
-            self.run_dir(run_id),
-            text=text,
-            enter=enter,
-            expected_event_key=expected_event_key,
-            expected_transcript_step=expected_transcript_step,
-            state_root=self.state_root,
-            load_state=self.load_state,
-            get_session=self.get_session,
-        )
+        # Keep cursor validation and delivery together across concurrent MCP
+        # requests. A second writer must see the first writer's delivery event.
+        directory = self.run_dir(run_id)
+        with FileLock(str(directory / "send-input.lock"), timeout=10, mode=0o600):
+            state = self.load_state(run_id)
+            return run_input_delivery.deliver(
+                state,
+                self.run_dir(run_id),
+                text=text,
+                enter=enter,
+                expected_event_key=expected_event_key,
+                expected_transcript_step=expected_transcript_step,
+                state_root=self.state_root,
+                load_state=self.load_state,
+                get_session=self.get_session,
+            )

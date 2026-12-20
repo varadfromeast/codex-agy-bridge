@@ -128,7 +128,7 @@ class AntigravityCli:
                     "Launch the Antigravity CLI without arguments and sign in.",
                 ),
             }
-        if completed.returncode == 0 and self._nonempty_lines(output):
+        if completed.returncode == 0 and self._nonempty_lines(completed.stdout or ""):
             return {
                 "status": "unknown",
                 "evidence": (
@@ -142,8 +142,8 @@ class AntigravityCli:
         }
 
     def plugins(self) -> list[dict[str, str]]:
-        lines = self._nonempty_lines(self._run("plugin", "list"))
-        if lines == ["No imported plugins."]:
+        lines = self._nonempty_lines(self._run("plugin", "list", stdout_only=True))
+        if lines in (["No imported plugins."], ["No plugins installed."]):
             return []
         plugins = []
         for line in lines:

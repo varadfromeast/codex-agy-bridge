@@ -277,3 +277,21 @@ def test_status_turns_missing_target_state_into_failed_projection(tmp_path):
         "prompt": None,
         "suggested_inputs": [],
     }
+
+
+def test_status_isolates_target_with_unreadable_result(tmp_path, monkeypatch):
+    subject, store, _ = scheduler(tmp_path)
+    goal = subject.create(objective="test", workspace=str(tmp_path))
+    subject.update(goal["goal_id"], targets={"a": "a", "b": "b"})
+    for run_id in ("a", "b"):
+        store.save_run(run_id, {"run_id": run_id, "status": "completed"})
+
+    def read_metadata(state):
+        if state["run_id"] == "a":
+            raise OSError("unreadable")
+        return {"preview": "ok"}
+
+    monkeypatch.setattr(subject.observation, "result_metadata", read_metadata)
+    targets = subject.status(goal["goal_id"])["targets"]
+    assert targets["a"]["attention"]["reason"] == "state_unavailable"
+    assert targets["b"]["result"]["preview"] == "ok"

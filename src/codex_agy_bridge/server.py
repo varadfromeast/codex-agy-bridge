@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import inspect
-from functools import wraps
+from functools import partial, wraps
 from typing import Any, cast
 
+import anyio
+from anyio.lowlevel import RunVar
 from mcp.server.fastmcp import FastMCP
 from pydantic import StrictInt
 
@@ -37,6 +39,16 @@ def sanitize_mcp_output(value: Any) -> Any:
 class StrictFastMCP(FastMCP):
     """FastMCP server with strict arguments and terminal-safe tool results."""
 
+    # Long polls must never consume the workers needed to cancel or inspect Runs.
+    _wait_workers: RunVar[anyio.CapacityLimiter] = RunVar("agy_wait_workers")
+
+    def _wait_limiter(self) -> anyio.CapacityLimiter:
+        limiter = self._wait_workers.get(None)
+        if limiter is None:
+            limiter = anyio.CapacityLimiter(50)
+            self._wait_workers.set(limiter)
+        return limiter
+
     def add_tool(self, fn, *args, **kwargs) -> None:
         if inspect.iscoroutinefunction(fn):
 
@@ -46,9 +58,16 @@ class StrictFastMCP(FastMCP):
 
         else:
 
+            is_wait = (kwargs.get("name") or fn.__name__) == "agy_run_wait"
+
             @wraps(fn)
-            def safe_fn(*fn_args, **fn_kwargs):
-                return sanitize_mcp_output(fn(*fn_args, **fn_kwargs))
+            async def safe_fn(*fn_args, **fn_kwargs):
+                result = await anyio.to_thread.run_sync(
+                    partial(fn, *fn_args, **fn_kwargs),
+                    limiter=self._wait_limiter() if is_wait else None,
+                    abandon_on_cancel=is_wait,
+                )
+                return sanitize_mcp_output(result)
 
         super().add_tool(safe_fn, *args, **kwargs)
         name = kwargs.get("name") or fn.__name__
@@ -142,7 +161,7 @@ def agy_run_start(
     """Start or continue one foreground Antigravity Run.
 
     mode="task" starts a normal bridge-owned task. mode="interactive" starts a
-    persistent conversation session that should be used sparingly. Supplying
+    conversation turn without the task envelope. Supplying
     conversation_id continues that exact Antigravity conversation.
     Use agy_start_with_expected_file for reviews and other artifact-producing tasks.
     dangerously_skip_permissions must be true; the bridge always forwards

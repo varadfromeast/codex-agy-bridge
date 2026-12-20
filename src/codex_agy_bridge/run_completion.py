@@ -88,7 +88,7 @@ class CompletionMonitor:
         marker = str(self.state["completion_marker"])
         if marker and response and marker in response:
             cleaned = core.clean_response(response, marker)
-            if cleaned and looks_like_incomplete_response(cleaned):
+            if not cleaned or looks_like_incomplete_response(cleaned):
                 self.marker_response = None
                 self.marker_seen_at = None
                 return False
@@ -103,6 +103,7 @@ class CompletionMonitor:
             self.marker_seen_at = None
         if (
             not response
+            or looks_like_incomplete_response(response)
             or done_response_step_index is None
             or done_response_seen_at is None
             or self.expected_file_error() is not None
@@ -140,7 +141,7 @@ class CompletionMonitor:
             )
         if cleaned:
             return CompletionOutcome("completed", cleaned, None)
-        if self.expected_file_error() is None:
+        if self.state.get("expected_file"):
             return CompletionOutcome(
                 "completed",
                 f"Expected file written: {self.state['expected_file']}",

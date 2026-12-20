@@ -552,3 +552,27 @@ def test_review_commit_rejects_empty_commit(tmp_path):
             issue="Fix the bug",
             workspace=str(workspace),
         )
+
+
+@pytest.mark.parametrize(
+    "payload", [b"\xff", b'{"verdict":[]}', b'{"verdict":{}}',
+                b'{"findings":[{"severity":[]}],"verdict":"accepted",'
+                b'"schema":"agy.review.v1","blockers":[],"files_inspected":[],'
+                b'"commands_run":[]}']
+)
+def test_invalid_review_data_returns_validation_error(tmp_path, payload):
+    from codex_agy_bridge import review
+
+    path = tmp_path / "review.json"
+    path.write_bytes(payload)
+    result = review.result(
+        {
+            "run_id": "run",
+            "status": "completed",
+            "task_kind": "review_files",
+            "review_output_file": str(path),
+        },
+        provider_health={},
+    )
+    assert result["status"] == "failed_validation"
+    assert result["validation_errors"]
