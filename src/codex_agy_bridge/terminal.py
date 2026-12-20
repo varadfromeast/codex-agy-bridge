@@ -19,6 +19,7 @@ from filelock import Timeout as FileLockTimeout
 
 DEFAULT_TMUX_TIMEOUT_SECONDS = 2.0
 DEFAULT_CHILD_START_TIMEOUT_SECONDS = 2.0
+DEFAULT_TERMINAL_LAUNCH_TIMEOUT_SECONDS = 15.0
 DEFAULT_TERMINAL_ATTACH_LOCK_TIMEOUT_SECONDS = 120.0
 TERMINAL_ATTACH_LOCK = (
     Path(tempfile.gettempdir()) / f"codex-agy-bridge-{os.getuid()}-terminal-attach.lock"
@@ -309,7 +310,7 @@ def attach(session: str, *, check: bool = False) -> None:
                 check=False,
                 capture_output=True,
                 text=True,
-                timeout=DEFAULT_TMUX_TIMEOUT_SECONDS,
+                timeout=DEFAULT_TERMINAL_LAUNCH_TIMEOUT_SECONDS,
             )
     except FileLockTimeout as error:
         raise TmuxCommandError(command=command, reason="attach lock timeout") from error
@@ -531,7 +532,7 @@ def _process_matches_captured_tree(
     current_parent = _parent_pid(pid)
     if current_parent == expected_parent:
         return True
-    return allow_reparented and _process_alive(pid)
+    return allow_reparented and current_parent == 1 and _process_alive(pid)
 
 
 def _parent_pid(pid: int) -> int | None:

@@ -137,6 +137,8 @@ class RunSupervisor:
 
     def _launch(self) -> bool:
         command = runtime.build_command(self.state)
+        if self.harvester is not None:
+            self.harvester.follow_new_turn(self.state["prompt"])
         self.launched_at = time.time()
         core.write_private_text(
             self.progress_path,
@@ -241,6 +243,7 @@ class RunSupervisor:
         if not self.conversation_id:
             now = time.monotonic()
             if not force and now < self.next_conversation_probe_at:
+                self._observe_prompt([])
                 return
             self.conversation_id = runtime.conversation_for_prompt_after(
                 str(self.state["prompt"]),
@@ -274,6 +277,7 @@ class RunSupervisor:
                 if (
                     record.get("type") == "PLANNER_RESPONSE"
                     and record.get("status") == "DONE"
+                    and not record.get("tool_calls")
                     and isinstance(record.get("step_index"), int)
                 ):
                     self.latest_response_step_index = record["step_index"]
@@ -289,6 +293,8 @@ class RunSupervisor:
                     progress_log=self.progress_path,
                 )
             self._observe_prompt(records)
+        else:
+            self._observe_prompt([])
 
     def _observe_progress_stall(self) -> str | None:
         if (
@@ -334,8 +340,10 @@ class RunSupervisor:
         """Turn an Agy error left in a live tmux shell into a terminal failure."""
         if not self.session:
             return None
-        with suppress(terminal.TmuxCommandError):
+        try:
             pane = terminal.capture_pane(self.session, timeout_seconds=0.2)
+        except terminal.TmuxCommandError:
+            return None
         if not pane:
             return None
         tail = terminal.clean_text(pane)[-8_000:]
@@ -361,7 +369,7 @@ class RunSupervisor:
             "observed": observed,
         }
         if event.kind == "needs_attention":
-            payload["category"] = "approval_prompt"
+            payload["category"] = observed.get("reason", "approval_prompt")
             payload["severity"] = "action_required"
         session_events.append_event(
             self.directory,

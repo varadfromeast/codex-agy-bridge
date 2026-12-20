@@ -173,6 +173,7 @@ name = "codex-agy-bridge"
 version = "0.1.12"
 source = { editable = "." }
 dependencies = [
+    { name = "anyio" },
     { name = "filelock" },
     { name = "mcp" },
     { name = "pydantic" },
@@ -191,6 +192,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "anyio", specifier = ">=4.2,<5" },
     { name = "filelock", specifier = ">=3.18,<4" },
     { name = "mcp", specifier = ">=1.27,<2" },
     { name = "pydantic", specifier = ">=2,<3" },

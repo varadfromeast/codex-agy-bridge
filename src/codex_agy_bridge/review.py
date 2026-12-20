@@ -174,7 +174,11 @@ def result(state: RunState, *, provider_health: dict[str, Any]) -> dict[str, Any
     path = Path(path_text)
     artifact = _artifact_base(path)
     active = state["status"] in ACTIVE_STATUSES
-    if not path.is_file():
+    try:
+        details = path.stat() if path.is_file() else None
+    except OSError:
+        details = None
+    if details is None:
         if active:
             return {
                 "status": state["status"],
@@ -203,7 +207,7 @@ def result(state: RunState, *, provider_health: dict[str, Any]) -> dict[str, Any
             "run": _run_metadata(state, provider_health),
         }
     artifact["exists"] = True
-    artifact["total_bytes"] = path.stat().st_size
+    artifact["total_bytes"] = details.st_size
     if state["status"] != "completed":
         return {
             "status": state["status"],
@@ -238,21 +242,8 @@ def result(state: RunState, *, provider_health: dict[str, Any]) -> dict[str, Any
             }
     try:
         review = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as error:
-        parse_error = f"{error.msg} at line {error.lineno} column {error.colno}"
-        if active:
-            return {
-                "status": state["status"],
-                "summary": None,
-                "review": None,
-                "artifact": {
-                    **artifact,
-                    "valid": False,
-                    "parse_error": parse_error,
-                },
-                "validation_errors": [],
-                "run": _run_metadata(state, provider_health),
-            }
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        parse_error = str(error)
         return {
             "status": "failed_validation",
             "summary": None,
@@ -267,19 +258,6 @@ def result(state: RunState, *, provider_health: dict[str, Any]) -> dict[str, Any
         }
     errors = validate_artifact(review)
     if errors:
-        if active:
-            return {
-                "status": state["status"],
-                "summary": None,
-                "review": review if isinstance(review, dict) else None,
-                "artifact": {
-                    **artifact,
-                    "valid": False,
-                    "validation_errors": errors,
-                },
-                "validation_errors": [],
-                "run": _run_metadata(state, provider_health),
-            }
         return {
             "status": "failed_validation",
             "summary": None,
@@ -316,7 +294,7 @@ def validate_artifact(value: Any) -> list[str]:
     if schema != REVIEW_SCHEMA:
         errors.append(f"schema must be {REVIEW_SCHEMA!r}")
     verdict = value.get("verdict")
-    if verdict not in {"accepted", "rejected", "unknown"}:
+    if verdict not in ("accepted", "rejected", "unknown"):
         errors.append("verdict must be accepted, rejected, or unknown")
     findings = value.get("findings")
     blockers = value.get("blockers")
@@ -324,6 +302,13 @@ def validate_artifact(value: Any) -> list[str]:
     commands_run = value.get("commands_run")
     if not isinstance(findings, list):
         errors.append("findings must be an array")
+    elif any(
+        isinstance(item, dict)
+        and "severity" in item
+        and not isinstance(item["severity"], str)
+        for item in findings
+    ):
+        errors.append("finding severity must be a string")
     if not isinstance(blockers, list):
         errors.append("blockers must be an array")
     if not isinstance(files_inspected, list):

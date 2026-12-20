@@ -2563,3 +2563,38 @@ def test_goal_rejects_unknown_model_before_persistence(tmp_path):
         )
 
     assert store.goals == {}
+
+
+@pytest.mark.parametrize(
+    "guard", [{"expected_event_key": "run:1"}, {"expected_transcript_step": 4}]
+)
+def test_guarded_input_rejects_missing_evidence(tmp_path, guard):
+    store = MemoryRunStore()
+    store.save_run("run", {
+        "run_id": "run", "status": "running", "execution_surface": "foreground",
+        "human_attachable": True, "tmux_session": "agy-run",
+    })
+    subject = RunnerOrchestrator(
+        state_root=tmp_path, store=store,
+        session_factory=lambda *_: pytest.fail("must reject before delivery"),
+    )
+    result = subject.send_text("run", "yes", **guard)
+    assert result["error_kind"] == "stale_observation"
+
+
+def test_dead_supervisor_reaps_fresh_owned_session(tmp_path):
+    store = MemoryRunStore()
+    session = MockSession(tmp_path / "run")
+    session.start("run", ["agy"], tmp_path)
+    run_id = "run-0123abcd"
+    store.save_run(run_id, {
+        "run_id": run_id, "status": "running", "created_at": core.utc_now(),
+        "runner_pid": 101, "agy_pid": 202, "timeout_seconds": 900,
+        "tmux_session": "agy-owned-0123abcd", "session_label": "agy-owned-0123abcd",
+    })
+    subject = RunnerOrchestrator(
+        state_root=tmp_path, store=store, process_manager=DeadProcessManager(),
+        session_factory=lambda *_: session,
+    )
+    assert subject.status(run_id)["status"] == "failed"
+    assert not session.is_alive()

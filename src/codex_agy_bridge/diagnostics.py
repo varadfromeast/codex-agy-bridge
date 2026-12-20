@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.metadata
 import os
 import shutil
 import subprocess
@@ -11,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from codex_agy_bridge import core
+from codex_agy_bridge import __version__, core
 from codex_agy_bridge._orchestrator import (
     DEFAULT_MAX_PARALLEL,
     DEFAULT_MODEL,
@@ -90,7 +89,7 @@ def doctor(
     report: dict[str, Any] = {
         "bridge": {
             "source_path": str(Path(__file__).resolve().parent),
-            "version": _package_version(),
+            "version": __version__,
             "git_commit": _git_commit(),
         },
         "cli": {
@@ -185,13 +184,6 @@ def _authentication_report(
         "status": "unknown",
         "evidence": "agy models did not report available models",
     }
-
-
-def _package_version() -> str:
-    try:
-        return importlib.metadata.version("codex-agy-bridge")
-    except importlib.metadata.PackageNotFoundError:
-        return "unknown"
 
 
 def _git_commit() -> str | None:

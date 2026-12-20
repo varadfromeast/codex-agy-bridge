@@ -153,12 +153,9 @@ async def test_stdio_initialization_and_tool_contract(tmp_path):
         tool for tool in tools.tools if tool.name == "agy_review_branch"
     )
     assert (
-        review_branch.inputSchema["properties"]["include_untracked"]["default"]
-        is True
+        review_branch.inputSchema["properties"]["include_untracked"]["default"] is True
     )
-    review_files = next(
-        tool for tool in tools.tools if tool.name == "agy_review_files"
-    )
+    review_files = next(tool for tool in tools.tools if tool.name == "agy_review_files")
     assert "paths" in review_files.inputSchema["required"]
     assert "artifact-gated" in review_files.description
     review_result = next(
@@ -235,3 +232,43 @@ time.sleep(10)
 
         errlog.seek(0)
         assert marker not in errlog.read()
+
+
+@pytest.mark.anyio
+async def test_pending_wait_allows_cancellation_on_same_connection(tmp_path):
+    root = tmp_path / "state"
+    core.atomic_write_json(
+        root / "runs" / "queued" / "state.json",
+        {"run_id": "queued", "status": "queued"},
+    )
+    parameters = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "codex_agy_bridge.server"],
+        env={**os.environ, "AGY_BRIDGE_STATE_DIR": str(root)},
+    )
+    async with (
+        stdio_client(parameters) as (read, write),
+        ClientSession(read, write) as session,
+    ):
+        await session.initialize()
+        results = []
+
+        async def wait_for_terminal():
+            results.append(
+                await session.call_tool(
+                    "agy_run_wait",
+                    {
+                        "run_ids": ["queued"],
+                        "condition": "any_terminal",
+                        "timeout_seconds": 4,
+                    },
+                )
+            )
+
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(wait_for_terminal)
+            await anyio.sleep(0.2)
+            canceled = await session.call_tool("agy_run_cancel", {"run_id": "queued"})
+        assert canceled.structuredContent["status"] == "canceled"
+        assert results[0].structuredContent["matched"]
+        assert results[0].structuredContent["runs"]["queued"]["status"] == "canceled"

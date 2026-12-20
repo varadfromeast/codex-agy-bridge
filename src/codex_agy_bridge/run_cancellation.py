@@ -90,7 +90,16 @@ class RunCanceler:
         return core.public_state(cast(dict[str, Any], state))
 
     def can_reap_session(self, state: RunState) -> bool:
-        """Return whether a stale terminal state is old enough for session cleanup."""
+        """Reap an owned session promptly when its supervisor has died."""
+        session = state.get("tmux_session")
+        if (
+            session
+            and session.startswith("agy-")
+            and session == state.get("session_label")
+            and session.endswith(state["run_id"][-8:])
+        ):
+            return True
+        # Legacy Runs lack a generated session label.
         timeout = state.get("timeout_seconds")
         if not isinstance(timeout, int):
             return True

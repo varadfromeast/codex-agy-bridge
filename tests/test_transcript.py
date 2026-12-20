@@ -312,3 +312,15 @@ def test_discovery_functions_use_explicit_paths_and_exact_wrapped_prompt(tmp_pat
         started_after=0,
         brain_dir=Path(tmp_path / "missing-brain"),
     ) is None
+
+
+def test_new_turn_clears_previous_response_while_tools_run(tmp_path):
+    path = tmp_path / "transcript.jsonl"
+    reader = TranscriptHarvester("chat", path)
+    _write_records(
+        path, _record(1, content="old answer"),
+        {**_record(2, content="working"), "tool_calls": [{"name": "read"}]},
+    )
+    reader.poll()
+    assert reader.latest_response is None
+    assert reader.final_response() is None

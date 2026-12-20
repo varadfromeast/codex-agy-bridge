@@ -314,3 +314,20 @@ def test_wait_for_runs_all_terminal_matches_when_every_run_is_terminal(tmp_path)
         "run_completed",
         "run_failed",
     }
+
+
+def test_any_terminal_recovers_missing_event_without_replaying_cursor(tmp_path):
+    run_dir = core.run_dir("run", state_root=tmp_path)
+    core.atomic_write_json(
+        run_dir / "state.json", {"run_id": "run", "status": "completed"}
+    )
+
+    def wait(after=None):
+        return wait_for_runs(
+            {"run": run_dir}, state_root=tmp_path, condition="any_terminal",
+            timeout_seconds=0, after=after,
+        )
+
+    assert wait()["matched"]
+    event = session_events.append_event(run_dir, "run_completed")
+    assert not wait({"run": event["event_id"]})["matched"]

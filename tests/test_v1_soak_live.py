@@ -43,6 +43,8 @@ async def _registered_mcp_session(state_root: Path) -> AsyncIterator[ClientSessi
     environment = os.environ.copy()
     environment["AGY_BRIDGE_STATE_DIR"] = str(state_root)
     environment["AGY_BRIDGE_MAX_PARALLEL"] = "4"
+    # Keep the interactive CLI open across input and capacity measurements.
+    environment["AGY_BRIDGE_COMPLETION_IDLE_SECONDS"] = "7200"
     parameters = StdioServerParameters(
         command=uv,
         args=[
@@ -58,11 +60,12 @@ async def _registered_mcp_session(state_root: Path) -> AsyncIterator[ClientSessi
         ClientSession(read, write) as session,
     ):
         await session.initialize()
-        doctor = await _call(session, "agy_doctor", {})
+        doctor = await _call(session, "agy_admin", {"action": "doctor"})
         assert doctor["bridge"]["git_commit"] == _git_head()
-        assert Path(doctor["bridge"]["source_path"]).resolve() == (
-            REPO_ROOT / "src" / "codex_agy_bridge"
-        ).resolve()
+        assert (
+            Path(doctor["bridge"]["source_path"]).resolve()
+            == (REPO_ROOT / "src" / "codex_agy_bridge").resolve()
+        )
         yield session
 
 
@@ -92,8 +95,8 @@ async def _wait_for_status(
     while time.monotonic() < deadline:
         latest = await _call(
             session,
-            "agy_status",
-            {"run_id": run_id, "compact": True},
+            "agy_run_observe",
+            {"view": "status", "run_ids": [run_id], "compact": True},
         )
         if predicate(latest):
             return latest
@@ -107,11 +110,11 @@ async def _cancel_and_assert_clean(
 ) -> None:
     state = await _call(
         session,
-        "agy_status",
-        {"run_id": run_id, "compact": False},
+        "agy_run_observe",
+        {"view": "status", "run_ids": [run_id], "compact": False},
     )
     if state["status"] not in TERMINAL_STATUSES:
-        await _call(session, "agy_cancel", {"run_id": run_id})
+        await _call(session, "agy_run_cancel", {"run_id": run_id})
         await _wait_for_status(
             session,
             run_id,
@@ -120,8 +123,8 @@ async def _cancel_and_assert_clean(
         )
     final = await _call(
         session,
-        "agy_status",
-        {"run_id": run_id, "compact": False},
+        "agy_run_observe",
+        {"view": "status", "run_ids": [run_id], "compact": False},
     )
     assert final["status"] in TERMINAL_STATUSES
     session_name = final.get("tmux_session")
@@ -176,14 +179,12 @@ def _write_report(name: str, payload: dict[str, Any]) -> Path:
     return path
 
 
-async def test_v1_18_large_interactive_queue(tmp_path):
+async def test_v1_18_repeated_interactive_input(tmp_path):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     state_root = tmp_path / "state"
     nonce = uuid.uuid4().hex
-    acknowledgements = [
-        f"V1_ACK_{nonce}_{index:03d}" for index in range(100)
-    ]
+    acknowledgements = [f"V1_ACK_{nonce}_{index:03d}" for index in range(100)]
     run_id = ""
     report: dict[str, Any] = {
         "test": "V1-18",
@@ -195,8 +196,9 @@ async def test_v1_18_large_interactive_queue(tmp_path):
         try:
             started = await _call(
                 session,
-                "agy_interactive_start",
+                "agy_run_start",
                 {
+                    "mode": "interactive",
                     "prompt": (
                         "Reply exactly V1_QUEUE_READY and wait. For every later "
                         "message, follow its instruction and reply with only the "
@@ -218,47 +220,36 @@ async def test_v1_18_large_interactive_queue(tmp_path):
             report["run_id"] = run_id
             report["conversation_id"] = ready["conversation_id"]
 
-            send_started = time.monotonic()
-            for token in acknowledgements:
-                accepted = await _call(
-                    session,
-                    "agy_target_send_text",
-                    {
-                        "run_id": run_id,
-                        "text": f"Reply exactly {token}.",
-                    },
-                )
-                assert accepted["delivery"] == "foreground_mcp_submit"
-            report["send_seconds"] = time.monotonic() - send_started
-
-            queued = await _call(
-                session,
-                "agy_status",
-                {"run_id": run_id, "compact": True},
-            )
-            report["queue_after_enqueue"] = queued["interactive_queue"]
-            report["state_bytes_after_enqueue"] = _tree_size(state_root)
-
             delivered: list[str] = []
             response_tokens: list[str] = []
             decorated_responses = 0
             after_step = -1
             drain_started = time.monotonic()
             deadline = drain_started + 3_600
-            max_queue_depth = int(
-                queued["interactive_queue"]["queued_prompts"]
-            )
+            sent = 0
             token_pattern = re.compile(rf"V1_ACK_{nonce}_\d{{3}}")
-            while len(delivered) < len(acknowledgements):
+            while len(response_tokens) < len(acknowledgements):
+                if sent == len(response_tokens):
+                    accepted = await _call(
+                        session,
+                        "agy_run_input",
+                        {
+                            "run_id": run_id,
+                            "text": f"Reply exactly {acknowledgements[sent]}.",
+                        },
+                    )
+                    assert accepted["delivery_state"] == "delivered"
+                    sent += 1
                 assert time.monotonic() < deadline, (
-                    f"queue did not drain: delivered={len(delivered)} "
+                    f"missing interactive replies: delivered={len(delivered)} "
                     f"last={delivered[-3:]}"
                 )
                 transcript = await _call(
                     session,
-                    "agy_transcript",
+                    "agy_run_observe",
                     {
-                        "run_id": run_id,
+                        "view": "transcript",
+                        "run_ids": [run_id],
                         "after_step": after_step,
                         "limit": 200,
                         "include_content": True,
@@ -287,23 +278,18 @@ async def test_v1_18_large_interactive_queue(tmp_path):
                             decorated_responses += 1
                 status = await _call(
                     session,
-                    "agy_status",
-                    {"run_id": run_id, "compact": True},
+                    "agy_run_observe",
+                    {"view": "status", "run_ids": [run_id], "compact": True},
                 )
                 assert status["status"] not in {"failed", "canceled"}, status
-                queue = status["interactive_queue"]
-                max_queue_depth = max(
-                    max_queue_depth,
-                    int(queue["queued_prompts"]),
-                )
-                if len(delivered) < len(acknowledgements):
+                if len(response_tokens) < len(acknowledgements):
                     await _sleep(0.5)
 
             report["drain_seconds"] = time.monotonic() - drain_started
             report["delivered_count"] = len(delivered)
             report["response_token_count"] = len(response_tokens)
             report["decorated_response_count"] = decorated_responses
-            report["max_queue_depth"] = max_queue_depth
+            report["sent_count"] = sent
             report["state_bytes_after_drain"] = _tree_size(state_root)
             report["finished_at_epoch"] = time.time()
             assert delivered == acknowledgements
@@ -312,7 +298,7 @@ async def test_v1_18_large_interactive_queue(tmp_path):
         finally:
             if run_id:
                 await _cancel_and_assert_clean(session, run_id)
-            report_path = _write_report("v1-18-large-interactive-queue", report)
+            report_path = _write_report("v1-18-repeated-interactive-input", report)
             print(f"V1-18 report: {report_path}")
 
 
@@ -344,7 +330,7 @@ async def test_v1_19_mixed_capacity_soak(tmp_path):
         try:
             sandboxed = await _call(
                 session,
-                "agy_start",
+                "agy_run_start",
                 {
                     "prompt": hold_prompt,
                     "workspace": str(workspace),
@@ -357,7 +343,7 @@ async def test_v1_19_mixed_capacity_soak(tmp_path):
 
             unrestricted = await _call(
                 session,
-                "agy_start",
+                "agy_run_start",
                 {
                     "prompt": hold_prompt,
                     "workspace": str(workspace),
@@ -370,8 +356,9 @@ async def test_v1_19_mixed_capacity_soak(tmp_path):
 
             interactive = await _call(
                 session,
-                "agy_interactive_start",
+                "agy_run_start",
                 {
+                    "mode": "interactive",
                     "prompt": "Reply exactly SOAK_INTERACTIVE_READY and wait.",
                     "workspace": str(workspace),
                     "timeout_seconds": hold_seconds + 120,
@@ -383,8 +370,9 @@ async def test_v1_19_mixed_capacity_soak(tmp_path):
 
             goal = await _call(
                 session,
-                "agy_goal_create",
+                "agy_goal",
                 {
+                    "action": "create",
                     "objective": "Hold one independent target for a capacity soak",
                     "workspace": str(workspace),
                     "max_parallel": 1,
@@ -394,8 +382,9 @@ async def test_v1_19_mixed_capacity_soak(tmp_path):
             )
             target = await _call(
                 session,
-                "agy_goal_target_start",
+                "agy_goal",
                 {
+                    "action": "start_target",
                     "goal_id": goal["goal_id"],
                     "target_name": "hold",
                     "prompt": hold_prompt,
@@ -418,7 +407,7 @@ async def test_v1_19_mixed_capacity_soak(tmp_path):
             report["hold_process_pids"] = hold_processes
 
             rejected = await session.call_tool(
-                "agy_start",
+                "agy_run_start",
                 {
                     "prompt": "Reply exactly CAPACITY_SHOULD_REJECT.",
                     "workspace": str(workspace),
@@ -431,25 +420,24 @@ async def test_v1_19_mixed_capacity_soak(tmp_path):
 
             deadline = time.monotonic() + soak_seconds
             while time.monotonic() < deadline:
-                doctor = await _call(session, "agy_doctor", {})
+                doctor = await _call(session, "agy_admin", {"action": "doctor"})
                 statuses = [
                     await _call(
                         session,
-                        "agy_status",
-                        {"run_id": run_id, "compact": True},
+                        "agy_run_observe",
+                        {"view": "status", "run_ids": [run_id], "compact": True},
                     )
                     for run_id in run_ids
                 ]
                 goal_status = await _call(
                     session,
-                    "agy_goal_status",
-                    {"goal_id": goal["goal_id"]},
+                    "agy_goal",
+                    {"action": "status", "goal_id": goal["goal_id"]},
                 )
                 active_count = doctor["capacity"]["active_runs"]
                 assert active_count == 4, doctor["capacity"]
                 assert all(
-                    status["status"] in {"queued", "running"}
-                    for status in statuses
+                    status["status"] in {"queued", "running"} for status in statuses
                 ), statuses
                 assert goal_status["status"] in {"pending", "running"}
                 report["samples"].append(
@@ -458,8 +446,7 @@ async def test_v1_19_mixed_capacity_soak(tmp_path):
                         - max(0, deadline - time.monotonic()),
                         "active_runs": active_count,
                         "statuses": {
-                            status["run_id"]: status["status"]
-                            for status in statuses
+                            status["run_id"]: status["status"] for status in statuses
                         },
                         "state_bytes": _tree_size(state_root),
                     }
@@ -474,7 +461,7 @@ async def test_v1_19_mixed_capacity_soak(tmp_path):
                     await _cancel_and_assert_clean(session, run_id)
                 except Exception as error:
                     cleanup_errors.append(f"{run_id}: {type(error).__name__}: {error}")
-            doctor = await _call(session, "agy_doctor", {})
+            doctor = await _call(session, "agy_admin", {"action": "doctor"})
             report["active_runs_after_cleanup"] = doctor["capacity"]["active_runs"]
             report["cleanup_errors"] = cleanup_errors
             report["leaked_process_pids"] = _processes_matching(process_marker)

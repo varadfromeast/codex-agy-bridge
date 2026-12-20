@@ -15,7 +15,7 @@ from codex_agy_bridge import (
     terminal,
 )
 from codex_agy_bridge.execution import ExecutionSession
-from codex_agy_bridge.state import ACTIVE_STATUSES, RunState
+from codex_agy_bridge.state import RunState
 
 INPUT_MAX_BYTES = 65_536
 
@@ -49,7 +49,7 @@ def deliver(
     delivery = (
         "foreground_mcp_submit" if enter and bool(text) else "foreground_mcp_keystrokes"
     )
-    if state.get("status") not in ACTIVE_STATUSES:
+    if state.get("status") != "running":
         return _rejected_inactive_run(state, delivery_id=delivery_id)
     stale = _stale_input_precondition(
         state,
@@ -216,11 +216,10 @@ def _stale_input_precondition(
     latest_step = _latest_step_with_content(state)
     if (
         expected_transcript_step is not None
-        and isinstance(latest_transcript_step, int)
-        and latest_transcript_step > expected_transcript_step
+        and latest_transcript_step != expected_transcript_step
     ):
         return {
-            "reason": "transcript advanced after caller observed the run",
+            "reason": "transcript changed after caller observed the run",
             "expected_event_key": expected_event_key,
             "latest_event_key": latest_event_key,
             "expected_transcript_step": expected_transcript_step,
@@ -230,11 +229,10 @@ def _stale_input_precondition(
         }
     if (
         expected_event_key is not None
-        and latest_event_key is not None
         and latest_event_key != expected_event_key
     ):
         return {
-            "reason": "run event cursor advanced after caller observed the run",
+            "reason": "run event cursor changed after caller observed the run",
             "expected_event_key": expected_event_key,
             "latest_event_key": latest_event_key,
             "expected_transcript_step": expected_transcript_step,

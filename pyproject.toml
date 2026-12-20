@@ -22,6 +22,7 @@ classifiers = [
   "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 dependencies = [
+  "anyio>=4.2,<5",
   "filelock>=3.18,<4",
   "mcp>=1.27,<2",
   "pydantic>=2,<3",

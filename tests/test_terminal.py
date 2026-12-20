@@ -287,7 +287,7 @@ def test_terminal_attach_opens_terminal_app(monkeypatch):
         "check": False,
         "capture_output": True,
         "text": True,
-        "timeout": terminal.DEFAULT_TMUX_TIMEOUT_SECONDS,
+        "timeout": terminal.DEFAULT_TERMINAL_LAUNCH_TIMEOUT_SECONDS,
     }
 
 
@@ -539,3 +539,11 @@ def test_terminal_send_text_timeout_is_structured(monkeypatch):
         "--",
         "yes",
     ]
+
+
+def test_reparenting_does_not_allow_unrelated_processes(monkeypatch):
+    monkeypatch.setattr(terminal, "_parent_pid", lambda pid: 999)
+    monkeypatch.setattr(terminal, "_process_alive", lambda pid: True)
+    assert not terminal._process_matches_captured_tree(
+        42, {42: 10}, allow_reparented=True
+    )

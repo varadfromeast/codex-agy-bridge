@@ -51,11 +51,20 @@ def _planner_response(record: dict[str, Any]) -> str | None:
         record.get("source") == "MODEL"
         and record.get("type") == "PLANNER_RESPONSE"
         and record.get("status") == "DONE"
+        and not record.get("tool_calls")
         and isinstance(content, str)
         and content.strip()
     ):
         return content
     return None
+
+
+def _updated_response(current: str | None, step: dict[str, Any]) -> str | None:
+    if step.get("type") == "USER_INPUT":
+        return None
+    if step.get("source") == "MODEL" and step.get("type") == "PLANNER_RESPONSE":
+        return _planner_response(step)
+    return current
 
 
 class ConversationTranscript:
@@ -70,6 +79,20 @@ class ConversationTranscript:
         self.latest_response: str | None = None
         self.latest_step_index = -1
         self._head = b""
+        self._turn_prompt: str | None = None
+        self._history_through = -1
+        self._awaiting_prompt = False
+
+    def follow_new_turn(self, prompt: str) -> None:
+        """Before launching a continuation, fence off all previous turns."""
+        previous = self.latest_step_index
+        self.poll()
+        self._history_through = max(
+            self._history_through, previous, self.latest_step_index
+        )
+        self._turn_prompt = prompt
+        self._awaiting_prompt = True
+        self.latest_response = None
 
     @classmethod
     def at(
@@ -111,9 +134,7 @@ class ConversationTranscript:
     def final_response(self) -> str | None:
         response = None
         for step in self.read_steps():
-            projected = _planner_response(step)
-            if projected is not None:
-                response = projected
+            response = _updated_response(response, step)
         return response
 
     def compact_steps(
@@ -206,6 +227,17 @@ class ConversationTranscript:
                 continue
             if not isinstance(value, dict):
                 continue
+            if self._awaiting_prompt:
+                index = value.get("step_index")
+                if isinstance(index, int):
+                    self.latest_step_index = index
+                if not (
+                    isinstance(index, int)
+                    and index > self._history_through
+                    and _is_user_prompt(value, self._turn_prompt or "")
+                ):
+                    continue
+                self._awaiting_prompt = False
             records.append(value)
             self._observe(value)
         return records
@@ -214,11 +246,11 @@ class ConversationTranscript:
         index = record.get("step_index")
         if isinstance(index, int):
             self.latest_step_index = index
-        response = _planner_response(record)
-        if response is not None:
-            self.latest_response = response
+        self.latest_response = _updated_response(self.latest_response, record)
 
     def _reset(self) -> None:
+        # A replacement can replay the entire conversation, including old answers.
+        self._awaiting_prompt = self._turn_prompt is not None
         self.identity = None
         self.offset = 0
         self.pending = b""
@@ -312,13 +344,17 @@ def conversation_for_prompt_after(
             brain_dir=brain_dir,
         )
         for step in conversation.read_steps():
-            if (
-                step.get("source") == "USER_EXPLICIT"
-                and step.get("type") == "USER_INPUT"
-                and _user_content_matches_prompt(str(step.get("content", "")), prompt)
-            ):
+            if _is_user_prompt(step, prompt):
                 return conversation_id
     return None
+
+
+def _is_user_prompt(step: dict[str, Any], prompt: str) -> bool:
+    return (
+        step.get("source") == "USER_EXPLICIT"
+        and step.get("type") == "USER_INPUT"
+        and _user_content_matches_prompt(str(step.get("content", "")), prompt)
+    )
 
 
 def _user_content_matches_prompt(content: str, prompt: str) -> bool:

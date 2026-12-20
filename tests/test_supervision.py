@@ -1556,3 +1556,100 @@ def test_interactive_queue_preserves_prompt_when_in_flight_state_write_fails(
         supervisor._deliver_interactive_input()
 
     assert interactive_input.peek(tmp_path) == "preserve me"
+
+
+def test_continuation_ignores_history_until_new_prompt(monkeypatch, tmp_path):
+    import json
+
+    state = {
+        "run_id": "run-1",
+        "workspace": str(tmp_path),
+        "timeout_seconds": 30,
+        "requested_conversation_id": "chat",
+        "completion_marker": "",
+        "prompt": "same question",
+    }
+    path = tmp_path / "transcript.jsonl"
+
+    def append(index, content, *, user=False, tools=False):
+        step = {
+            "step_index": index,
+            "source": "USER_EXPLICIT" if user else "MODEL",
+            "type": "USER_INPUT" if user else "PLANNER_RESPONSE",
+            "status": "DONE",
+            "content": content,
+        }
+        if tools:
+            step["tool_calls"] = [{"name": "run_command"}]
+        with path.open("a") as stream:
+            stream.write(json.dumps(step) + "\n")
+
+    append(0, "same question", user=True)
+    append(1, "old answer")
+    monkeypatch.setattr(runner, "load_state", lambda _: state)
+    monkeypatch.setattr(runner, "run_dir", lambda _: tmp_path)
+    monkeypatch.setattr(runner, "transcript_path", lambda _: path)
+    monkeypatch.setattr(runner, "build_command", lambda _: ["agy"])
+    monkeypatch.setattr(runner, "launch_process", lambda *a, **kw: 42)
+    monkeypatch.setattr(runner, "launch_ready", lambda *a: True)
+    monkeypatch.setattr(runner, "release_launch", lambda _: None)
+    allow_worker_lifecycle(monkeypatch, state)
+    supervisor = RunSupervisor("run-1")
+    supervisor.completion_idle_seconds = 0
+    assert supervisor._launch()
+    supervisor._observe_conversation()
+    assert supervisor._response() is None
+
+    # The CLI can republish its history by replacing the JSONL file.
+    path.rename(tmp_path / "previous")
+    path.write_bytes((tmp_path / "previous").read_bytes())
+    append(2, "unrelated answer")
+    supervisor._observe_conversation()
+    assert supervisor._response() is None
+    append(3, "<USER_REQUEST>\nsame question\n</USER_REQUEST>", user=True)
+    append(4, "checking the workspace", tools=True)
+    supervisor._observe_conversation()
+    assert not supervisor._completion_is_stable(supervisor._response())
+    append(5, "fresh answer")
+    supervisor._observe_conversation()
+    assert supervisor._response() == "fresh answer"
+    assert supervisor._completion_is_stable(supervisor._response())
+
+
+@pytest.mark.parametrize("expected_field", [{}, {"expected_file": None}])
+def test_clean_exit_without_response_or_artifact_fails(
+    monkeypatch, tmp_path, expected_field
+):
+    state = {"prompt": "do work", "completion_marker": "DONE", **expected_field}
+    monkeypatch.setattr(runner, "load_state", lambda _: state)
+    monkeypatch.setattr(runner, "run_dir", lambda _: tmp_path)
+    outcome = RunSupervisor("run-1").completion.after_exit(None, 0, canceled=False)
+    assert outcome.status == "failed"
+    assert outcome.result is None
+    assert outcome.error == "agy exited without a completed response"
+
+
+def test_stall_capture_failure_is_nonfatal(monkeypatch, tmp_path):
+    from codex_agy_bridge import terminal
+
+    def unavailable(*args, **kwargs):
+        raise terminal.TmuxCommandError(command=["tmux"], reason="timeout")
+
+    monkeypatch.setattr(runner, "load_state", lambda _: {})
+    monkeypatch.setattr(runner, "run_dir", lambda _: tmp_path)
+    monkeypatch.setattr(terminal, "capture_pane", unavailable)
+    supervisor = RunSupervisor("run-1")
+    supervisor.session = "busy"
+    assert supervisor._terminal_failure_after_stall() is None
+
+
+@pytest.mark.parametrize("text", ["DONE_MARKER", "I am waiting for tests."])
+def test_idle_or_marker_requires_a_final_answer(monkeypatch, tmp_path, text):
+    state = {"completion_marker": "DONE_MARKER"}
+    monkeypatch.setattr(runner, "load_state", lambda _: state)
+    monkeypatch.setattr(runner, "run_dir", lambda _: tmp_path)
+    supervisor = RunSupervisor("run-1")
+    supervisor.done_response_step_index = 1
+    supervisor.done_response_seen_at = 0.0
+    supervisor.completion_idle_seconds = 0
+    assert not supervisor._completion_is_stable(text)

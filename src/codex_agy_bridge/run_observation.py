@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from anyio import from_thread
+
 from codex_agy_bridge import (
     core,
     interactive_input,
@@ -707,6 +709,10 @@ def wait_for_runs(
         detector.inspect()
 
     while True:
+        # Stop polling promptly when an MCP client abandons its wait. Direct
+        # synchronous callers do not have an AnyIO worker cancellation scope.
+        with suppress(RuntimeError):
+            from_thread.check_cancelled()
         _observe_current_prompts(detectors)
         events, has_more, scanned_after = _matching_events(
             run_dirs,
@@ -743,6 +749,17 @@ def wait_for_runs(
                     has_more=has_more,
                 )
         matched = bool(events)
+        if condition == "any_terminal" and not matched:
+            # A worker may exit between persisting its state and emitting the
+            # event. Respect cursors for terminal events already consumed.
+            matched = any(
+                run["status"] in TERMINAL_STATUSES
+                and (
+                    after.get(run_id) is None
+                    or not _latest_terminal_events({run_id: run_dirs[run_id]})
+                )
+                for run_id, run in runs.items()
+            )
         if condition == "all_terminal":
             matched = bool(runs) and all(
                 run["status"] in TERMINAL_STATUSES for run in runs.values()
@@ -1145,9 +1162,9 @@ def _cursor_event_id(cursor: object) -> str | None:
 
 
 def _event_after_cursor(event: Mapping[str, Any], cursor: str | None) -> bool:
-    event_seq = _cursor_to_int(event.get("event_id")) or _cursor_to_int(
-        event.get("run_seq")
-    )
+    event_seq = _cursor_to_int(event.get("event_id"))
+    if event_seq is None:
+        event_seq = _cursor_to_int(event.get("run_seq"))
     cursor_seq = _cursor_to_int(cursor)
     if event_seq is None:
         return cursor is None
