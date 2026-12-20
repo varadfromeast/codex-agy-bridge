@@ -3,7 +3,7 @@
 set -eu
 export PATH="$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.gemini/antigravity-cli/bin:/opt/homebrew/bin:/usr/local/bin"
 plugin_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-bridge_version=0.1.13
+bridge_version=0.1.14
 if ! command -v uvx >/dev/null 2>&1; then
     printf '%s\n' 'AGY Bridge requires uv (https://docs.astral.sh/uv/getting-started/installation/).' >&2
     exit 127
