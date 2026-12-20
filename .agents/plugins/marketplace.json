@@ -1,0 +1,20 @@
+{
+  "name": "varadfromeast-plugins",
+  "interface": {
+    "displayName": "Varad's Plugins"
+  },
+  "plugins": [
+    {
+      "name": "codex-agy-bridge",
+      "source": {
+        "source": "local",
+        "path": "./plugins/codex-agy-bridge"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}
