@@ -27,13 +27,19 @@ def test_desktop_plugin_tracks_package_and_marketplace():
     assert portable["extensions"]["com.openai"]["interface"] == legacy["interface"]
 
 
-def test_desktop_mcp_manifests_launch_the_same_stdio_server():
+def test_desktop_mcp_manifests_launch_the_pinned_stdio_server():
     portable = _read_json(PLUGIN / "mcp.json")["mcpServers"]
     legacy = _read_json(PLUGIN / ".mcp.json")["mcpServers"]
     assert portable.keys() == legacy.keys()
-    for name, entry in portable.items():
-        assert entry.pop("type") == "stdio"
-        assert entry == legacy[name]
-        assert entry["command"] == "/bin/sh"
-        assert (PLUGIN / "launch.sh").is_file()
-        assert entry["args"] == ["${PLUGIN_ROOT}/launch.sh"]
+    assert set(portable) == {"agy-bridge-desktop"}
+    version = _read_json(PLUGIN / "plugin.json")["version"]
+    entry = portable["agy-bridge-desktop"]
+    compatibility = legacy["agy-bridge-desktop"]
+    assert entry["type"] == "stdio"
+    assert entry["command"] == compatibility["command"] == "/bin/sh"
+    assert (PLUGIN / "launch.sh").is_file()
+    assert entry["args"] == ["${PLUGIN_ROOT}/launch.sh"]
+    assert compatibility["args"][0] == "-c"
+    assert compatibility["args"][1].endswith(
+        f"exec uvx --from codex-agy-bridge=={version} codex-agy-bridge"
+    )
