@@ -14,6 +14,37 @@ GPT/Claude-powered MCP client can start `agy` runs, wait on sparse events,
 attach a real terminal, send guarded input, cancel safely, continue exact
 conversations, and collect final results later by `run_id`.
 
+## Desktop Plugin
+
+For ChatGPT/Codex local sessions, install the plugin from the repository's
+marketplace after installing and authenticating the prerequisites below:
+
+```bash
+codex plugin marketplace add varadfromeast/codex-agy-bridge
+codex plugin add codex-agy-bridge@varadfromeast-plugins
+```
+
+Alternatively, choose **Varad's Plugins** in the desktop app's Plugins
+Directory and install **AGY Bridge**. Restart the app if the new marketplace
+does not appear immediately. Start a new local chat and ask AGY Bridge to check
+the state of the local Antigravity CLI.
+
+The plugin launches a pinned PyPI release using stdio. It targets macOS and
+supported Linux desktop environments, with no public MCP endpoint or bridge
+account. It uses the existing local Antigravity login. If you already configured
+the standalone MCP server below, disable it when using the plugin so the same
+tools are not exposed twice.
+
+To update or uninstall the marketplace plugin:
+
+```bash
+codex plugin marketplace upgrade varadfromeast-plugins
+codex plugin remove codex-agy-bridge@varadfromeast-plugins
+codex plugin marketplace remove varadfromeast-plugins
+```
+
+See the [privacy policy](PRIVACY.md) and [security model](SECURITY.md).
+
 ## Quick Install
 
 Prerequisites:
@@ -326,7 +357,10 @@ through GitHub OIDC and requires approval in the `pypi` environment.
 1. Choose an unused version on [PyPI](https://pypi.org/project/codex-agy-bridge/#history).
    In a release PR, set `project.version` in `pyproject.toml` and both
    `version` and `packages[0].version` in `server.json` to the same number
-   without the `v` prefix.
+   without the `v` prefix. Update the desktop plugin versions in
+   `plugins/codex-agy-bridge/plugin.json`,
+   `plugins/codex-agy-bridge/.codex-plugin/plugin.json`, and the pinned
+   bridge version in `plugins/codex-agy-bridge/launch.sh`.
 2. Run `uv lock`, commit the updated `uv.lock` with those files, and run
    the development checks above. Check the freshly built wheel and source
    archive with `uvx twine check dist/*`.
@@ -360,6 +394,22 @@ both and checks that the package is visible on PyPI.
 Verify the wheel and source archive on PyPI, the GitHub release, and the
 `publish-mcp` job. If a later job fails after PyPI succeeds, rerun only
 the failed jobs. Use a new version for any corrected package.
+
+### OpenAI Plugin Directory
+
+The official desktop-only MCP submission route requires an OpenAI organization
+approved for local MCP submissions. See
+[OpenAI's desktop-only plugin instructions](https://developers.openai.com/plugins/deploy/desktop-only).
+For submission, build a ZIP containing both the plugin and the bridge's locked
+runtime wheels for macOS 13+ (Apple Silicon and Intel) with CPython 3.12:
+
+```bash
+./scripts/build-desktop-plugin.sh
+```
+
+The resulting `dist/codex-agy-bridge-desktop-<version>.zip` requires a local
+CPython 3.12 installation, uv, tmux, and an authenticated Antigravity CLI.
+The bundled bridge dependencies install from the included wheel directory.
 
 ## Compatibility
 

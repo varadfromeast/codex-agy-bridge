@@ -1,0 +1,43 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "codex-agy-bridge",
+  "version": "0.1.13",
+  "description": "Delegate coding tasks to local Antigravity CLI sessions, monitor progress, and collect results.",
+  "author": {
+    "name": "Varad",
+    "url": "https://github.com/varadfromeast"
+  },
+  "homepage": "https://github.com/varadfromeast/codex-agy-bridge",
+  "repository": "https://github.com/varadfromeast/codex-agy-bridge",
+  "license": "MIT",
+  "keywords": [
+    "coding",
+    "antigravity",
+    "mcp",
+    "parallel"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "AGY Bridge",
+        "shortDescription": "Run parallel Antigravity CLI sessions on your desktop.",
+        "longDescription": "Orchestrate resumable Antigravity coding sessions on your own computer. Requires the authenticated Antigravity CLI, uv, tmux, and a compatible terminal. Antigravity runs with your local permissions and may modify files or execute commands without CLI approval prompts. Independent open-source integration.",
+        "developerName": "Varad",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://github.com/varadfromeast/codex-agy-bridge",
+        "supportURL": "https://github.com/varadfromeast/codex-agy-bridge/issues",
+        "defaultPrompt": [
+          "Check whether my local Antigravity CLI is ready to accept delegated tasks.",
+          "Have Antigravity review this repository and summarize its findings."
+        ],
+        "brandColor": "#384C66",
+        "privacyPolicyURL": "https://github.com/varadfromeast/codex-agy-bridge/blob/main/PRIVACY.md",
+        "termsOfServiceURL": "https://github.com/varadfromeast/codex-agy-bridge/blob/main/LICENSE"
+      }
+    }
+  }
+}

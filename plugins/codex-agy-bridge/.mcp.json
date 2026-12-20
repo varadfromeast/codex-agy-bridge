@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "codex-agy-bridge": {
+      "command": "/bin/sh",
+      "args": [
+        "${PLUGIN_ROOT}/launch.sh"
+      ]
+    }
+  }
+}
