@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "codex-agy-bridge",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "Delegate coding tasks to local Antigravity CLI sessions, monitor progress, and collect results.",
   "author": {
     "name": "Varad",

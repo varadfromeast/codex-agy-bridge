@@ -4,7 +4,7 @@
       "command": "/bin/sh",
       "args": [
         "-c",
-        "export PATH=\"$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.gemini/antigravity-cli/bin:/opt/homebrew/bin:/usr/local/bin\"; exec uvx --from codex-agy-bridge==0.1.13 codex-agy-bridge"
+        "export PATH=\"$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.gemini/antigravity-cli/bin:/opt/homebrew/bin:/usr/local/bin\"; exec uvx --from codex-agy-bridge==0.1.14 codex-agy-bridge"
       ]
     }
   }
