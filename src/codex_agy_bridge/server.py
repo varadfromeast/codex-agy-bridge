@@ -9,6 +9,7 @@ from typing import Any, cast
 import anyio
 from anyio.lowlevel import RunVar
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 from pydantic import StrictInt
 
 from codex_agy_bridge import diagnostics, orchestration, terminal, waiter
@@ -146,7 +147,11 @@ def create_run(
     )
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=True
+    )
+)
 def agy_run_start(
     prompt: str,
     workspace: str,
@@ -194,7 +199,11 @@ def agy_run_start(
         return cast(dict[str, Any], error.payload)
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=True
+    )
+)
 def agy_start_with_expected_file(
     prompt: str,
     workspace: str,
@@ -228,7 +237,11 @@ def agy_start_with_expected_file(
         return cast(dict[str, Any], error.payload)
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=True, destructiveHint=False, openWorldHint=False
+    )
+)
 def agy_run_wait(
     run_ids: list[str],
     condition: waiter.WaitCondition = "any_attention",
@@ -250,7 +263,11 @@ def agy_run_wait(
     )
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=True
+    )
+)
 def agy_login(
     workspace: str | None = None,
     open_terminal: bool = True,
@@ -266,7 +283,11 @@ def agy_login(
     )
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=True, destructiveHint=False, openWorldHint=False
+    )
+)
 def agy_run_observe(
     run_ids: list[str],
     view: str = "full",
@@ -316,7 +337,11 @@ def agy_run_observe(
     raise ValueError("view must be full, status, transcript, or terminal")
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=True
+    )
+)
 def agy_run_input(
     run_id: str,
     text: str,
@@ -334,13 +359,21 @@ def agy_run_input(
     )
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=False
+    )
+)
 def agy_run_cancel(run_id: str) -> dict[str, Any]:
     """Cancel one active Run and terminate its Antigravity process group."""
     return orchestration.cancel(run_id)
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=True, destructiveHint=False, openWorldHint=False
+    )
+)
 def agy_run_result(
     run_id: str,
     offset_bytes: int | None = None,
@@ -356,7 +389,11 @@ def agy_run_result(
     )
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=True
+    )
+)
 def agy_review_commit(
     commit: str,
     issue: str,
@@ -393,7 +430,11 @@ def agy_review_commit(
         return cast(dict[str, Any], error.payload)
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=True
+    )
+)
 def agy_review_branch(
     issue: str,
     workspace: str,
@@ -433,7 +474,11 @@ def agy_review_branch(
         return cast(dict[str, Any], error.payload)
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=True
+    )
+)
 def agy_review_files(
     paths: list[str],
     issue: str,
@@ -464,7 +509,11 @@ def agy_review_files(
         return cast(dict[str, Any], error.payload)
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=True, destructiveHint=False, openWorldHint=False
+    )
+)
 def agy_review_result(run_id: str) -> dict[str, Any]:
     """Validate and summarize the artifact from a typed review Run.
 
@@ -473,7 +522,11 @@ def agy_review_result(run_id: str) -> dict[str, Any]:
     return orchestration.review_result(run_id)
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=True
+    )
+)
 def agy_goal(
     action: str,
     objective: str | None = None,
@@ -536,7 +589,11 @@ def agy_goal(
     raise ValueError("action must be create, start_target, or status")
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=True, destructiveHint=False, openWorldHint=True
+    )
+)
 def agy_admin(
     action: str,
     run_id: str | None = None,
