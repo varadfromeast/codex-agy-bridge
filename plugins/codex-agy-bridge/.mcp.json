@@ -1,9 +1,10 @@
 {
   "mcpServers": {
-    "codex-agy-bridge": {
+    "agy-bridge-desktop": {
       "command": "/bin/sh",
       "args": [
-        "${PLUGIN_ROOT}/launch.sh"
+        "-c",
+        "export PATH=\"$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.gemini/antigravity-cli/bin:/opt/homebrew/bin:/usr/local/bin\"; exec uvx --from codex-agy-bridge==0.1.13 codex-agy-bridge"
       ]
     }
   }

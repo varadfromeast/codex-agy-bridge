@@ -39,6 +39,7 @@ To update or uninstall the marketplace plugin:
 
 ```bash
 codex plugin marketplace upgrade varadfromeast-plugins
+codex plugin add codex-agy-bridge@varadfromeast-plugins
 codex plugin remove codex-agy-bridge@varadfromeast-plugins
 codex plugin marketplace remove varadfromeast-plugins
 ```
@@ -360,7 +361,8 @@ through GitHub OIDC and requires approval in the `pypi` environment.
    without the `v` prefix. Update the desktop plugin versions in
    `plugins/codex-agy-bridge/plugin.json`,
    `plugins/codex-agy-bridge/.codex-plugin/plugin.json`, and the pinned
-   bridge version in `plugins/codex-agy-bridge/launch.sh`.
+   bridge version in `plugins/codex-agy-bridge/launch.sh` and
+   `plugins/codex-agy-bridge/.mcp.json`.
 2. Run `uv lock`, commit the updated `uv.lock` with those files, and run
    the development checks above. Check the freshly built wheel and source
    archive with `uvx twine check dist/*`.
